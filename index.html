@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador de diputados de la XVI legislatura</title>
+<style>
+:root{--verde:#01f3b3;--verde-oscuro:#01bc8b;--gris:#494949;--gris-medio:#aaaaaa;--gris-claro:#eeeeee;--fuente:'Helvetica Neue',Helvetica,Arial,sans-serif}
+*{box-sizing:border-box;font-family:var(--fuente)}
+body{margin:0;background:#fff;color:var(--gris)}
+.wrap{max-width:900px;margin:0 auto;padding:32px 24px 56px}
+h1{margin:0 0 8px;font-size:clamp(1.3rem,4vw,1.75rem);font-weight:700;line-height:1.3;color:#000}
+.destacado{background:var(--verde);padding:1px 4px;border-radius:3px}
+.subtitulo{margin:0 0 24px;font-size:15px;color:#555}
+.controles{display:flex;gap:12px;flex-wrap:wrap}
+.buscador{position:relative;flex:1 1 100%}
+.buscador svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:17px;height:17px;stroke:rgba(73,73,73,.7)}
+input,select,button{font-size:15px;color:var(--gris);background:#fff;border:1.5px solid var(--gris-medio);border-radius:4px;padding:11px 14px}
+.buscador input{width:100%;padding-left:42px;border-color:var(--verde)}
+select{max-width:100%;flex:1 1 180px}
+input:focus,select:focus,button:focus-visible{outline:none;border-color:var(--verde);box-shadow:0 0 0 3px rgba(1,243,179,.3)}
+button{cursor:pointer}button:hover{background:var(--verde);border-color:var(--verde)}
+.contador{margin:16px 0;font-size:13.5px;color:rgba(73,73,73,.85)}
+.tarjeta{border:1px solid var(--gris-claro);border-left:6px solid var(--c,#d8d8d8);border-radius:4px;padding:12px 18px;margin-bottom:10px;display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.nombre{margin:0;font-size:17px;font-weight:400;line-height:1.4;color:#000;flex:1 1 280px}
+.nombre a{color:inherit;text-decoration:underline;text-decoration-color:var(--verde);text-decoration-thickness:2px;text-underline-offset:3px}
+.nombre a:hover{text-decoration-thickness:4px}
+.nombre a::after{content:"\2197";margin-left:6px;font-size:1em;font-weight:700;color:var(--verde-oscuro)}
+.badge{display:inline-block;padding:3px 10px;border-radius:4px;font-size:12.5px;font-weight:700;white-space:nowrap;background:var(--c,#d8d8d8);color:var(--t,#000)}
+.meta{flex:1 1 100%;font-size:13.5px;line-height:1.7}
+.meta span{display:inline-block;margin-right:24px}
+.vacio{padding:36px 0;text-align:center}
+.mas{display:block;margin:20px auto 0}
+.caption{margin:28px 0 0;font-size:13.5px;color:#888}.caption a{color:#888}
+@media(max-width:640px){.wrap{padding:20px 16px 40px}.meta span{display:block;margin:0}select{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Buscador de <span class="destacado">diputados</span> de la XVI legislatura</h1>
+  <div class="controles" id="controles">
+    <div class="buscador">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="q" type="search" aria-label="Buscar por nombre" placeholder="Buscar por nombre…">
+    </div>
+    <button id="limpiar" type="button">Limpiar</button>
+  </div>
+  <div class="contador" id="contador" aria-live="polite"></div>
+  <div id="lista"></div>
+  <button class="mas" id="mas" type="button" hidden>Mostrar más</button>
+  <p class="caption">Autor: Newtral.es · Fuente: <a href="https://www.congreso.es/es/busqueda-de-diputados" target="_blank" rel="noopener">Congreso de los Diputados</a></p>
+</div>
+
+<script>
+/* ===== CONFIG ===== */
+const CONFIG={
+  filters:[{key:"provincia",label:"Todas las provincias"},{key:"partido",label:"Todos los partidos"},{key:"repite",label:"Todos los diputados"}],
+  pageSize:30, noun:["diputado","diputados"]
+};
+const COL={"PSOE":"#f31912","PP":"#1e4a90","VOX":"#66bc29","ERC":"#FFB232","EH BILDU":"#00c19f","EAJ-PNV":"#499e37","JxCat":"#00c3b2","UPN-PP":"#1e4a90","BNG":"#6aade4","COMPROMIS-EUPV-PODEM-ERPV":"#ed6914","CCa-1ºCAN":"#ffcb05","FA":"#cae974","ADELANTE ANDALUCÍA":"#28CA7D"};
+
+/* ===== DATA: Nombre|Partido|Provincia|1 si repite|codParlamentario de la ficha XV ===== */
+const FICHA="https://www.congreso.es/es/busqueda-de-diputados?p_p_id=diputadomodule&p_p_lifecycle=0&p_p_state=normal&p_p_mode=view&_diputadomodule_mostrarFicha=true&idLegislatura=XV&codParlamentario=";
+const RAW=`Néstor Rego Candamil|BNG|A Coruña|1|238
+Rosana Pérez Fernández|BNG|A Coruña
+Miguel Ángel Tellado Filgueira|PP|A Coruña|1|26
+Fabiola García Martínez|PP|A Coruña
+Álvaro Pérez López|PP|A Coruña|1|27
+Olaya Otero Sanjurjo|PP|A Coruña
+Obdulia Taboadela Álvarez|PSOE|A Coruña|1|257
+Julián Reina Villalón|PSOE|A Coruña
+Mikel Otero Gabirondo|EH BILDU|Álava|1|398
+Iñaki Oyarzábal De Miguel|PP|Álava
+Javier Hurtado Domínguez|PSOE|Álava
+Ana López de Uralde Gómez|PSOE|Álava
+Francisco Navarro Cebrián|PP|Albacete
+María Carmen Navarro Lacoba|PP|Albacete|1|215
+Amparo Torres Valencoso|PSOE|Albacete
+Rubén Herrero de Castro|VOX|Albacete
+María Teresa Pérez Díaz|COMPROMIS-EUPV-PODEM-ERPV|Alicante
+Macarena Montesinos De Miguel|PP|Alicante|1|216
+César Sánchez Pérez|PP|Alicante|1|217
+María Gómez García|PP|Alicante
+Joaquín Melgarejo Moreno|PP|Alicante|1|211
+Celia María Lastra Díaz|PP|Alicante
+Antonio Alfonso Francés Pérez|PSOE|Alicante
+María del Pilar Gay Bódalo|PSOE|Alicante
+Fulgencio José Cerdán Barceló|PSOE|Alicante
+David García Gomis|VOX|Alicante|1|104
+Ana María Cerdán Martínez|VOX|Alicante
+José María Sánchez García|VOX|Alicante|1|53
+María Carmen Crespo Díaz|PP|Almería
+Rafael Antonio Hernando Fraile|PP|Almería|1|202
+Anabel Mateos Sánchez|PSOE|Almería
+Juan Antonio Lorenzo Cazorla|PSOE|Almería|1|354
+Rocío de Meer Méndez|VOX|Almería|1|284
+Rodrigo Javier Alonso Fernández|VOX|Almería
+Ángela Pumariega Menéndez|PP|Asturias
+Mario Arias Navia|PP|Asturias
+María Mercedes Fernández González|PP|Asturias|1|82
+Adriana Lastra Fernández|PSOE|Asturias|1|153
+Roberto García Morís|PSOE|Asturias|1|195
+María Álvarez Collada|PSOE|Asturias
+José María Figaredo Álvarez-Sala|VOX|Asturias|1|193
+Héctor Palencia Rubio|PP|Ávila|1|1
+Piedad Sánchez García|PP|Ávila
+Manuel Arribas Maroto|PSOE|Ávila|1|96
+María Teresa Tortonda Gordillo|PP|Badajoz
+Antonio Cavacasillas Rodríguez|PP|Badajoz|1|299
+María Yolanda García Seco|PSOE|Badajoz
+Ángel Caballero Fernández|PSOE|Badajoz
+Ignacio Hoces Íñiguez|VOX|Badajoz|1|194
+Gabriel Rufián Romero|ERC|Barcelona|1|312
+Mireia Ingla Mas|ERC|Barcelona
+Jordi Albert Caballero|ERC|Barcelona
+Laura Pelay Bargalló|ERC|Barcelona
+David Minoves Llucià|ERC|Barcelona
+Alejandra Sandoval Villalobos (Independent)|ERC|Barcelona
+Àlex Ramon Sierra|ERC|Barcelona
+Ada Colau Ballano|FA|Barcelona
+Ernest Urtasun Domènech|FA|Barcelona
+Júlia Miralles de Imperial Pujol|FA|Barcelona
+Míriam Nogueras i Camero|JxCat|Barcelona|1|241
+Josep Pagès i Massó|JxCat|Barcelona|1|389
+Pilar Calvo i Gómez|JxCat|Barcelona|1|243
+Xavier García Albiol|PP|Barcelona
+Marta Urgellés Gil de Solá|PP|Barcelona
+Juan Bautista Milián Querol|PP|Barcelona
+Belén Marrón Reigosa|PP|Barcelona
+Ignacio de Loyola (Nacho) Martín Blanco|PP|Barcelona|1|173
+Cristina Agüera Gago|PP|Barcelona|1|136
+Jordi Hereu Boher|PSOE|Barcelona
+Eva Granados Galiano|PSOE|Barcelona
+José Zaragoza Alonso|PSOE|Barcelona|1|35
+Belinda Morillo Carretero|PSOE|Barcelona
+Francisco Aranda Vargas|PSOE|Barcelona|1|21
+Rosa Sanz Sánchez|PSOE|Barcelona
+Carlos Prieto Gómez|PSOE|Barcelona
+M. Carmen García-Calvillo Moreno|PSOE|Barcelona
+Arnau Ramírez Carner|PSOE|Barcelona|1|94
+Andrea Canelo Matito|PSOE|Barcelona|1|388
+Juan José Aizcorbe Torra|VOX|Barcelona|1|52
+Carina Mejías Sánchez|VOX|Barcelona|1|331
+Ignacio Fontcuberta Fernández|VOX|Barcelona
+Idoia Sagastizabal Unzetabarrenetxea|EAJ-PNV|Bizkaia|1|309
+Igotz López Torre|EAJ-PNV|Bizkaia
+Oskar Matute Garcia de Jalón|EH BILDU|Bizkaia|1|287
+Marije Fullaondo La Cruz|EH BILDU|Bizkaia|1|291
+Esther Martínez Fernández|PP|Bizkaia
+Patxi López Alvarez|PSOE|Bizkaia|1|120
+Maria Guijarro Ceballos|PSOE|Bizkaia|1|114
+Gabriel Blanco Arrue|PSOE|Bizkaia|1|400
+Ángel Mariano Ibáñez Hernando|PP|Burgos|1|180
+Andrea Ballesteros Palacios|PP|Burgos
+Esther Peña Camarero|PSOE|Burgos|1|95
+Álvaro Morales Álvarez|PSOE|Burgos|1|93
+Cristina Elena Teniente Sánchez|PP|Cáceres|1|47
+Carlos Javier Floriano Corrales|PP|Cáceres|1|55
+Irene Pozas García|PSOE|Cáceres
+Antonio Díaz Alías|PSOE|Cáceres
+María Sánchez Barrada|ADELANTE ANDALUCÍA|Cádiz
+María José García-Pelayo Jurado|PP|Cádiz
+Miguel Ángel Sastre Uya|PP|Cádiz|1|206
+Macarena Lorente Anaya|PP|Cádiz|1|48
+José Manuel Albares Bueno|PSOE|Cádiz|1|275
+María del Carmen Sánchez Díaz|PSOE|Cádiz|1|72
+Blanca Armario González|VOX|Cádiz|1|249
+Alfonso Benito Carreto Pérez Barbadillo|VOX|Cádiz
+María Isabel Urrutía de los Mozos|PP|Cantabria
+Félix de las Cuevas Cortés|PP|Cantabria|1|107
+Susana Herrán Martín|PSOE|Cantabria
+Eduardo Magaldi González|PSOE|Cantabria
+Emilio Jesús Del Valle Rodríguez|VOX|Cantabria|1|124
+Elena Albalat Aguilella|PP|Castellón
+Óscar Clavell López|PP|Castellón|1|109
+María Jiménez Román|PSOE|Castellón
+Sergio Bou Ayza|PSOE|Castellón
+Alberto Teófilo Asarta Cuevas|VOX|Castellón|1|316
+Rafael Martínez Peñalver Mateos|PP|Ceuta
+María Del Carmen Fúnez de Gregorio|PP|Ciudad Real|1|65
+Enrique Belda Pérez Pedrero|PP|Ciudad Real|1|208
+Isabel Rodríguez García|PSOE|Ciudad Real|1|97
+Julián Nieva Delgado|PSOE|Ciudad Real
+Ricardo Chamorro Delmo|VOX|Ciudad Real|1|294
+Lorena Guerra Sánchez|PP|Córdoba
+Fernando Priego Chacón|PP|Córdoba
+Cristina Casanueva Jiménez|PP|Córdoba
+Alberto Mayoral de Lamo|PSOE|Córdoba|1|363
+Carmen Lara Estepa|PSOE|Córdoba
+José Ramírez del Río|VOX|Córdoba|1|70
+Raquel Oliver Chico|PP|Cuenca
+Luis Carlos Sahuquillo García|PSOE|Cuenca|1|10
+Ismael Iván Vélez Cipriano|VOX|Cuenca
+Maribel Vaquero Montero|EAJ-PNV|Gipuzkoa|1|303
+Oihana Etxebarrieta Legrand|EH BILDU|Gipuzkoa
+Gorka Elejabarrieta Diaz|EH BILDU|Gipuzkoa
+Aizpea Otaegi Mitxelena|EH BILDU|Gipuzkoa
+Rafaela Romero Pozo|PSOE|Gipuzkoa|1|112
+José Ignacio Asensio Bazterra|PSOE|Gipuzkoa
+Teresa Jordà Roura|ERC|Girona|1|224
+Marta Madrenas i Mir|JxCat|Girona|1|245
+Diana Moya Redondo|PP|Girona
+Marc Lamuà Estañol|PSOE|Girona|1|110
+Maria Blanca Cercas Mena|PSOE|Girona|1|111
+Ignasi Mulleras Vinzia|VOX|Girona
+Jorge Saavedra Requena|PP|Granada
+María Lourdes Ramírez Martín|PP|Granada|1|60
+Francisco Joaquín Camacho Borrego|PP|Granada
+María José Sánchez Sánchez|PSOE|Granada
+José Antonio Rodríguez Salas|PSOE|Granada|1|128
+Jacobo González-Robatto Perote|VOX|Granada|1|121
+Elisa Gómez-Caminero González|VOX|Granada
+Itziar Asenjo Domínguez|PP|Guadalajara
+María Jesús Merino Poyo|PSOE|Guadalajara
+Ángel López Maraver|VOX|Guadalajara|1|73
+María del Pilar Miranda Plata|PP|Huelva
+Manuel García Félix|PP|Huelva|1|25
+Gabriel Cruz Santana|PSOE|Huelva|1|168
+María Luisa Faneca López|PSOE|Huelva|1|167
+Tomás Fernández Ríos|VOX|Huelva|1|214
+Ana Isabel Alós López|PP|Huesca|1|334
+José Ignacio Gramún Castillo|PP|Huesca
+Begoña Nasarre Oliva|PSOE|Huesca|1|178
+Carme Gomila Domínguez (ARAMÉS-EU-MS)|FA|Illes Balears
+José Vicente Marí Bosó|PP|Illes Balears|1|188
+Antònia Roca Bellinfante|PP|Illes Balears
+Joan Mesquida Mayans|PP|Illes Balears|1|132
+Francesca Lluch Armengol Socias|PSOE|Illes Balears|1|185
+Marc Isaac Pons Pons|PSOE|Illes Balears
+María Isabel Cerezo Sánchez|VOX|Illes Balears
+Antonio Salvá Verd|VOX|Illes Balears
+Luis Mariano Camacho Nuñez (Chiqui)|PP|Jaén
+Mariola Aranda García|PP|Jaén
+Isabel Uceda Cantero|PSOE|Jaén
+Juan Francisco Serrano Martínez|PSOE|Jaén|1|40
+Francisco José Alcaraz Martos|VOX|Jaén|1|4
+María Concepción Gamarra Ruiz Clavijo|PP|La Rioja|1|314
+Alberto Galiana García|PP|La Rioja
+Elisa Garrido Jiménez|PSOE|La Rioja|1|116
+Raúl Díaz Marín|PSOE|La Rioja|1|50
+Teodoro Claret Sosa Monzón|CCa-1ºCAN|Las Palmas
+Sergio Ramos Acosta|PP|Las Palmas
+María Teresa Ortega Granados|PP|Las Palmas
+María Dolores Corujo Berriel|PSOE|Las Palmas|1|187
+Luc Andre Diouf Dioh|PSOE|Las Palmas|1|142
+Vanesa María Cabrera Ramos|PSOE|Las Palmas
+Andrés Alberto Rodríguez Almeida|VOX|Las Palmas|1|256
+Inés Lucía Cuartero Lorenzo|VOX|Las Palmas
+Ester Muñoz de la Iglesia|PP|León|1|28
+Ricardo Gavilanes Fernández Llamazares|PP|León
+Javier Alfonso Cendón|PSOE|León|1|252
+Lorena Valle Alba|PSOE|León
+Inés Granollers i Cunillera|ERC|Lleida|1|221
+Isidre Gavín i Valls|JxCat|Lleida|1|239
+Roger Melero Serra|PP|Lleida
+Cristina Morón Molina|PSOE|Lleida
+Francisco José Conde López|PP|Lugo|1|349
+María Cristina Abades Martínez|PP|Lugo|1|160
+Jaime de Olano Vela|PP|Lugo|1|161
+Patricia Otero Rodríguez|PSOE|Lugo|1|377
+Emilio Delgado Orgaz|FA|Madrid
+Teslem Andala Ubbi|FA|Madrid|1|338
+Juan Antonio Valero Morales|FA|Madrid|1|78
+Verónica Martínez Barbero|FA|Madrid|1|310
+Eduardo Fernández Rubiño|FA|Madrid
+Alberto Núñez Feijóo|PP|Madrid|1|346
+Cayetana Álvarez de Toledo Peralta Ramos|PP|Madrid|1|315
+Borja Sémper Pascual|PP|Madrid|1|258
+Alma Lucía Ezcurra Almansa|PP|Madrid
+Jaime Miguel de los Santos González|PP|Madrid|1|270
+Marta Varela Pazos|PP|Madrid|1|347
+Carlos Novillo Piris|PP|Madrid
+María del Mar Sánchez Sierra|PP|Madrid|1|281
+Alberto Nadal Belda|PP|Madrid
+Paloma Martín Martín|PP|Madrid
+Ildefonso Castro López|PP|Madrid
+María Martín Revuelta|PP|Madrid
+José Enrique Núñez Guijarro|PP|Madrid|1|373
+Lucía Soledad Fernández Alonso|PP|Madrid
+Manuel Cobo Vega|PP|Madrid|1|324
+Rocío García Alcántara|PP|Madrid
+Pedro Muñoz Abrines|PP|Madrid|1|236
+Vicente Montávez Aguillaume|PSOE|Madrid|1|390
+María Margarita Robles Fernández|PSOE|Madrid|1|233
+Félix Bolaños García|PSOE|Madrid|1|253
+Pilar Sánchez Acera|PSOE|Madrid
+Fernando Grande-Marlaska Gómez|PSOE|Madrid|1|286
+Manuela Villa Acosta|PSOE|Madrid
+Rafael Simancas Simancas|PSOE|Madrid|1|229
+Aránzazu Figueroa Toledo|PSOE|Madrid
+Borja Luis Cabezón Royo|PSOE|Madrid
+Lorena Morales Porro|PSOE|Madrid
+Santiago Abascal Conde|VOX|Madrid|1|317
+Montserrat Lluís Serret|VOX|Madrid
+Juan Sergio Redondo Pacheco|VOX|Madrid
+María José Rodríguez de Millán Parro|VOX|Madrid|1|344
+Cristian Isaac Toro Carballo|VOX|Madrid
+María de la Cabeza Ruiz Solás|VOX|Madrid|1|283
+Ana María Jiménez Navarro|ADELANTE ANDALUCÍA|Málaga
+Elías Bendodo Benasayag|PP|Málaga|1|209
+María Paloma Saborido Sánchez (Independiente)|PP|Málaga
+Ángel Luis González Muñoz|PP|Málaga
+María Francisca Caracuel García|PP|Málaga
+José Bernal Gutiérrez|PSOE|Málaga
+Desiree Flores Cortés Rodríguez|PSOE|Málaga
+Francisco Javier Salas Ruiz|PSOE|Málaga
+Carlos Hernández Quero|VOX|Málaga|1|345
+Patricia Rueda Perelló|VOX|Málaga|1|293
+Juan Jesús Ruiz Ballesteros|VOX|Málaga
+Riduan Moh Abdelkader|PSOE|Melilla
+Mirian Guardiola Salmerón|PP|Murcia|1|351
+Diego Avilés Correas|PP|Murcia
+Carmen María Conesa Nieto|PP|Murcia
+Juan Luis Pedreño Molina|PP|Murcia|1|339
+María González Veracruz|PSOE|Murcia
+Miguel Ángel Ortega Pérez|PSOE|Murcia
+Caridad Rives Arcayna|PSOE|Murcia|1|231
+Joaquín Robles López|VOX|Murcia|1|318
+Ascensión María Gómez Lorente|VOX|Murcia
+Luis Gestoso de Miguel|VOX|Murcia
+Eneka Maiz Ulaiar (EH BILDU)|EH BILDU|Navarra
+Elma Saiz Delgado|PSOE|Navarra
+Juán Cruz Cigudosa García|PSOE|Navarra
+Leticia San Martín Rodríguez (UPN)|UPN-PP|Navarra
+Sergio Sayas López (PP)|UPN-PP|Navarra|1|148
+Ana Belén Vázquez Blanco|PP|Ourense|1|196
+Roberto González Rodríguez|PP|Ourense
+Rosa María Quintana Carballo|PP|Ourense|1|197
+María del Carmen Rodríguez Dacosta|PSOE|Ourense
+Milagros Marcos Ortega|PP|Palencia|1|320
+Luis Miguel Cárcel Cárcel|PP|Palencia
+María Luz Martínez Seijo|PSOE|Palencia|1|63
+María Carme da Silva Méndez|BNG|Pontevedra
+Julio García Comesaña|PP|Pontevedra
+María José Pardo Pumar «Pepa»|PP|Pontevedra
+Pedro Puy Fraga|PP|Pontevedra|1|199
+Abel Fermín Losada Álvarez|PSOE|Pontevedra
+María Margarita Peregrina «Marica» Adrio Taracido|PSOE|Pontevedra|1|139
+Manuel Ángel Pazos Lamoso|PSOE|Pontevedra
+María del Carmen Seguín Kattán|PP|Salamanca
+José Antonio Bermúdez de Castro Fernández|PP|Salamanca|1|118
+David Serrada Pariente|PSOE|Salamanca|1|24
+Laura Magdalena Miguel|VOX|Salamanca
+Cristina Valido García|CCa-1ºCAN|Santa Cruz De Tenerife|1|38
+Gustavo González De Vega|PP|Santa Cruz De Tenerife
+María Noelia González Daza|PP|Santa Cruz De Tenerife
+José Antonio Valbuena Alonso|PSOE|Santa Cruz De Tenerife
+Marta Arocha Correa|PSOE|Santa Cruz De Tenerife
+Sergio Matos Castro|PSOE|Santa Cruz De Tenerife|1|123
+Alejandro Santiago Gómez Rodríguez|VOX|Santa Cruz De Tenerife
+Pablo Pérez Coronado|PP|Segovia|1|45
+Marta Puertas Paniagua|PP|Segovia
+José Luis Aceves Galindo|PSOE|Segovia|1|64
+Luis María de los Santos Castillo|ADELANTE ANDALUCÍA|Sevilla
+Inmaculada Martínez Vargas|ADELANTE ANDALUCÍA|Sevilla
+Juan Bravo Baena|PP|Sevilla|1|9
+María Soledad Cruz-Guzmán García|PP|Sevilla|1|319
+Ricardo Tarno Blanco|PP|Sevilla|1|89
+Lourdes Fuster Martínez|PP|Sevilla
+Alfonso Rodríguez Gómez de Celis|PSOE|Sevilla|1|140
+María Carmen Castilla Álvarez|PSOE|Sevilla|1|15
+Francisco Toscano Rodero|PSOE|Sevilla
+Trinidad Carmen Argota Castro|PSOE|Sevilla|1|103
+María de los Reyes Romero Vilches|VOX|Sevilla|1|307
+Fernando Rodríguez Galisteo|VOX|Sevilla
+Tomás Cabezón Casas|PP|Soria|1|2
+Luis Alfonso Rey de las Heras|PSOE|Soria|1|11
+Norma Pujol Farré|ERC|Tarragona
+Eduard Rovira Gual|ERC|Tarragona
+Mónica Landete Oliva|PP|Tarragona
+Ione Montalvo Aguirrezabala|PSOE|Tarragona
+Andreu Martín Martinez|PSOE|Tarragona|1|62
+Jordi Albert de la Fuente i Miró|VOX|Tarragona
+José Alberto Herrero Bono|PP|Teruel|1|277
+Herminio Rufino Sancho Íniguez|PSOE|Teruel|1|130
+Daniel Alda Chercoles|VOX|Teruel
+Carlos Velázquez Romo|PP|Toledo
+Carolina Agudo Alonso|PP|Toledo
+José Manuel Velasco Retamosa|PP|Toledo|1|184
+Milagros Tolón Jaime|PSOE|Toledo|1|158
+Sergio Gutiérrez Prieto|PSOE|Toledo|1|232
+Manuel Mariscal Zabala|VOX|Toledo|1|263
+Àgueda Micó Micó|COMPROMIS-EUPV-PODEM-ERPV|Valencia|1|164
+Alberto Ibáñez Mezquita|COMPROMIS-EUPV-PODEM-ERPV|Valencia|1|165
+María José Catalá Verdet|PP|Valencia
+Ricardo Gabaldón Gabaldón|PP|Valencia
+Belén Hoyo Juliá|PP|Valencia|1|67
+Fernando De Rosa Torner|PP|Valencia|1|248
+Esperanza Reynal Reillo|PP|Valencia|1|246
+Luís Javier Santamaría Ruíz|PP|Valencia
+Pilar Bernabé García|PSOE|Valencia
+Arcadi España García|PSOE|Valencia
+Rebeca Torró Soler|PSOE|Valencia
+José Enrique Muñoz Lladró|PSOE|Valencia
+Carmen Martínez Ramírez|PSOE|Valencia|1|218
+Ignacio Gil Lázaro|VOX|Valencia|1|117
+Ana María Bellver Alcántara|VOX|Valencia
+Carlos Flores Juberías|VOX|Valencia|1|159
+María Pardo Álvarez|PP|Valladolid
+Eduardo Carazo Hermoso|PP|Valladolid|1|282
+Óscar Puente Santiago|PSOE|Valladolid|1|90
+Ana María Carmen Redondo García|PSOE|Valladolid
+Pablo Sáez Alonso-Muñumer|VOX|Valladolid|1|61
+María Montserrat Chimeno Viñas|PP|Zamora
+Fernando Martínez-Maillo Toribio|PP|Zamora
+Antidio Fagúndez Campo|PSOE|Zamora|1|29
+Marina Rodríguez Hernando (CHA)|FA|Zaragoza
+María del Rocío Dívar Conde|PP|Zaragoza
+Javier Campoy Monreal|PP|Zaragoza
+Susana Cobos Barrio|PP|Zaragoza
+Fernando Ángel Beltrán Blázquez|PSOE|Zaragoza
+Marta Gracia Blanco|PSOE|Zaragoza|1|370
+María Carmen Rouco Laliena|VOX|Zaragoza`;
+
+const DATA=RAW.split("\n").map(l=>{const [n,p,pr,r,u]=l.split("|");return{nombre:n,partido:p,provincia:pr,repite:r==="1"?"Diputado/a de la XV legislatura":"Nuevo diputado/a de la XVI legislatura",url:u?FICHA+u:""}});
+
+/* ===== LÓGICA ===== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const lum=h=>{const c=[1,3,5].map(i=>{const v=parseInt(h.substr(i,2),16)/255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const txt=h=>(lum(h)+.05)/.05>1.05/(lum(h)+.05)?"#000":"#fff";
+let shown=CONFIG.pageSize,filtros={};
+
+CONFIG.filters.forEach(f=>{
+  const vals=[...new Set(DATA.map(d=>d[f.key]).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),"es"));
+  const s=document.createElement("select");s.setAttribute("aria-label",f.label);
+  s.innerHTML=`<option value="">${esc(f.label)}</option>`+vals.map(v=>`<option>${esc(v)}</option>`).join("");
+  s.onchange=()=>{filtros[f.key]=s.value;shown=CONFIG.pageSize;render()};
+  $("controles").insertBefore(s,$("limpiar"));
+});
+
+/* Altura dinámica: avisa al contenedor (pym y postMessage genérico) */
+function sendH(){
+  const h=Math.ceil(document.documentElement.scrollHeight);
+  if(window.pymChild)pymChild.sendHeight();
+  if(window.parent!==window)window.parent.postMessage({tipo:"newtral-altura",altura:h},"*");
+}
+
+function render(){
+  const t=norm($("q").value).split(/\s+/).filter(Boolean);
+  const r=DATA.filter(d=>Object.entries(filtros).every(([k,v])=>!v||d[k]===v)&&t.every(w=>norm(d.nombre+" "+d.partido+" "+d.provincia).includes(w)));
+  const [n1,nN]=CONFIG.noun;
+  $("contador").textContent=`${r.length.toLocaleString("es-ES")} de ${DATA.length.toLocaleString("es-ES")} ${DATA.length===1?n1:nN}`;
+  $("lista").innerHTML=r.length?r.slice(0,shown).map(d=>{
+    const c=COL[d.partido]||"#d8d8d8";
+    const nom=d.url?`<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.nombre)}</a>`:esc(d.nombre);
+    return `<article class="tarjeta" style="--c:${c};--t:${txt(c)}"><h2 class="nombre">${nom}</h2><span class="badge">${esc(d.partido)}</span>`
+      +`<div class="meta"><span><b>Provincia:</b> ${esc(d.provincia)}</span><span>${esc(d.repite)}</span></div></article>`}).join("")
+    :'<div class="vacio">No hay resultados.</div>';
+  $("mas").hidden=r.length<=shown;
+  $("mas").textContent=`Mostrar más (${Math.min(CONFIG.pageSize,r.length-shown)})`;
+  sendH();
+}
+$("q").oninput=()=>{shown=CONFIG.pageSize;render()};
+$("mas").onclick=()=>{shown+=CONFIG.pageSize;render()};
+$("limpiar").onclick=()=>{$("q").value="";filtros={};document.querySelectorAll(".controles select").forEach(s=>s.value="");shown=CONFIG.pageSize;render()};
+window.addEventListener("load",sendH);
+window.addEventListener("resize",sendH);
+if(window.ResizeObserver)new ResizeObserver(sendH).observe(document.body);
+render();
+</script>
+</body>
+</html>
