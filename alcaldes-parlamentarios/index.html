@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador de alcaldes elegidos diputados y senadores para la XVI legislatura</title>
+<style>
+:root{--verde:#01f3b3;--verde-oscuro:#01bc8b;--gris:#494949;--gris-medio:#aaaaaa;--gris-claro:#eeeeee;--fuente:'Helvetica Neue',Helvetica,Arial,sans-serif}
+*{box-sizing:border-box;font-family:var(--fuente)}
+body{margin:0;background:#fff;color:var(--gris)}
+.wrap{max-width:900px;margin:0 auto;padding:32px 24px 56px}
+h1{margin:0 0 24px;font-size:clamp(1.3rem,4vw,1.75rem);font-weight:700;line-height:1.3;color:#000}
+.destacado{background:var(--verde);padding:1px 4px;border-radius:3px}
+.controles{display:flex;gap:12px;flex-wrap:wrap}
+.buscador{position:relative;flex:1 1 100%}
+.buscador svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:17px;height:17px;stroke:rgba(73,73,73,.7)}
+input,select,button{font-size:15px;color:var(--gris);background:#fff;border:1.5px solid var(--gris-medio);border-radius:4px;padding:11px 14px}
+.buscador input{width:100%;padding-left:42px;border-color:var(--verde)}
+select{max-width:100%;flex:1 1 180px}
+input:focus,select:focus,button:focus-visible{outline:none;border-color:var(--verde);box-shadow:0 0 0 3px rgba(1,243,179,.3)}
+button{cursor:pointer}button:hover{background:var(--verde);border-color:var(--verde)}
+.contador{margin:16px 0;font-size:13.5px;color:rgba(73,73,73,.85)}
+.tarjeta{border:1px solid var(--gris-claro);border-left:6px solid var(--c,#01f3b3);border-radius:4px;padding:12px 18px;margin-bottom:10px;display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.nombre{margin:0;font-size:17px;font-weight:400;line-height:1.4;color:#000;flex:1 1 280px}
+.badge{display:inline-block;padding:3px 10px;border-radius:4px;font-size:12.5px;font-weight:700;white-space:nowrap;background:var(--c,#01f3b3);color:var(--t,#494949)}
+.meta{flex:1 1 100%;font-size:13.5px;line-height:1.7}
+.meta span{display:inline-block;margin-right:24px}
+.vacio{padding:36px 0;text-align:center}
+.mas{display:block;margin:20px auto 0}
+.caption{margin:28px 0 0;font-size:13.5px;color:#888}.caption a{color:#888}
+@media(max-width:640px){.wrap{padding:20px 16px 40px}.meta span{display:block;margin:0}select{flex:1 1 100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Buscador de alcaldes elegidos diputados y senadores para la XVI legislatura</h1>
+  <div class="controles" id="controles">
+    <div class="buscador">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input id="q" type="search" aria-label="Buscar por nombre o municipio" placeholder="Buscar por nombre o municipio…">
+    </div>
+    <button id="limpiar" type="button">Limpiar</button>
+  </div>
+  <div class="contador" id="contador" aria-live="polite"></div>
+  <div id="lista"></div>
+  <button class="mas" id="mas" type="button" hidden>Mostrar más</button>
+  <p class="caption">Autor: Newtral.es · Fuente: [indicar]</p>
+</div>
+
+<script>
+/* ===== CONFIG ===== */
+const CONFIG={
+  filters:[{key:"camara",label:"Congreso y Senado"},{key:"partido",label:"Todos los partidos"}],
+  pageSize:30, noun:["parlamentario","parlamentarios"]
+};
+/* Colores de partido. "Senado de Progreso" no es un partido de la lista: usa el verde Newtral. */
+const COL={"PSOE":"#f31912","PP":"#1e4a90","EH Bildu":"#00c19f","CCa":"#ffcb05","Senado de Progreso":"#01f3b3"};
+
+/* ===== DATA: cámara|nombre|partido|municipio ===== */
+const RAW=`Senado|José Manuel Rey Varela|PP|Ferrol
+Congreso|Herminio Rufino Sancho Íniguez|PSOE|Mezquita de Jarque
+Senado|Antonio Martínez Gómez|PP|Mahora
+Senado|Rosa María Aldea Gómez|Senado de Progreso|Cisneros
+Congreso|Tomás Cabezón Casas|PP|Castilfrío de la Sierra
+Senado|Tania Solans Raluy|Senado de Progreso|Esplús
+Senado|Ana Fernández Salguero Elena|PP|Fuentes de León
+Senado|Manuel Lavado Barroso|PP|Los Santos de Maimona
+Congreso|Raquel Oliver Chico|PP|Beamud
+Congreso|Manuel Arribas Maroto|PSOE|Sanchidrián
+Congreso|Sergio Bou Ayza|PSOE|Santa Magdalena de Pulpis
+Senado|Gema Igual Ortiz|PP|Santander
+Senado|Antonio Ángel Moleón Segura|Senado de Progreso|Arróniz
+Congreso|Begoña Nasarre Oliva|PSOE|Alcolea de Cinca
+Senado|Leopoldo Jerónimo Sierra Gallardo|PP|Daimiel
+Senado|Gael Rodríguez Garrido|PSOE|Portbou
+Congreso|José Alberto Herrero Bono|PP|Calanda
+Senado|Daniel Pérez Osma|PP|Las Valeras
+Senado|José Fernández Blanco|Senado de Progreso|Puebla de Sanabria
+Senado|Isabel Belén Iniesta Egido|Senado de Progreso|Alpera
+Senado|María Inés Rubio Díaz|PP|Trujillo
+Congreso|Ricardo Gabaldón Gabaldón|PP|Utiel
+Senado|María Eugenia Limón Bayo|Senado de Progreso|San Bartolomé de la Torre
+Congreso|Carmen Lara Estepa|PSOE|Benamejí
+Congreso|José Ignacio Gramún Castillo|PP|Fraga
+Congreso|Aizpea Otaegi Mitxelena|EH Bildu|Errenteria
+Congreso|María Jesús Merino Poyo|PSOE|Sigüenza
+Senado|Carlos Montesino Garro|Senado de Progreso|Candeleda
+Congreso|María José Sánchez Sánchez|PSOE|Albuñol
+Senado|Rafael Esteban Santamaría|Senado de Progreso|Marchamalo
+Senado|Lucas Castillo Rodríguez|PP|Yunquera de Henares
+Senado|Manuel Alberto Fernández Rodríguez|PP|Ayamonte
+Congreso|Luis Mariano Camacho Nuñez (Chiqui)|PP|Bailén
+Congreso|Antonio Díaz Alías|PSOE|Miajadas
+Senado|Jan Pomés López|PSOE|Cervera
+Senado|José López Carrizo|Senado de Progreso|Tarancón
+Congreso|Fernando Priego Chacón|PP|Cabra
+Senado|José Antonio Lagüens Martín|PP|Graus
+Senado|María del Carmen Ferrer Torres|PP|Santa Eulària des Riu
+Congreso|María Gómez García|PP|Almoradí
+Senado|Encarnación Bienvenida Castro Cano|PP|Frailes
+Senado|Carlos Yécora Roca|PP|Lagunilla del Jubera
+Senado|Rosario Andújar Torrejón|Senado de Progreso|Osuna
+Congreso|Teodoro Claret Sosa Monzón|CCa|Gáldar
+Congreso|Julián Nieva Delgado|PSOE|Manzanares
+Senado|Dolores Castro Ochoa|PP|Folgoso do Courel
+Congreso|Carlos Velázquez Romo|PP|Toledo
+Congreso|Lucía Soledad Fernández Alonso|PP|San Sebastián de los Reyes
+Senado|José Francisco Salado Escaño|PP|Rincón de la Victoria
+Senado|Margarita del Carmen del Cid Muñoz|PP|Torremolinos
+Senado|Rosa Melchor Quiralte|Senado de Progreso|Alcázar de San Juan
+Senado|José Manuel Tofiño Pérez|Senado de Progreso|Illescas
+Senado|Jorge Domingo Martínez Antolín|PP|Torquemada
+Senado|Roberto Martín Casado|PP|Villamuriel de Cerrato
+Senado|José Crespo Iglesias|PP|Lalín
+Senado|Nidia María Arévalo Gómez|PP|Mos
+Senado|Pedro Samuel Martín García|PP|Carbajosa de la Sagrada
+Senado|Jacob Qadri Hijazo|PP|Barlovento
+Senado|María Ángeles García Herrero|PP|Carbonero el Mayor
+Senado|José María Bravo Gozalo|PP|San Miguel de Bernuy
+Senado|Juan Manuel Ávila Gutiérrez|PP|Carmona
+Congreso|Susana Herrán Martín|PSOE|Castro-Urdiales
+Congreso|Rocío García Alcántara|PP|Alcobendas
+Senado|Benito Serrano Mata|PP|Golmayo
+Congreso|María del Pilar Miranda Plata|PP|Huelva
+Senado|Celia Durbán Solaz|PP|Manzanera
+Senado|Juan Carlos Ruiz Boix|Senado de Progreso|San Roque
+Senado|Emma Buj Sánchez|PP|Teruel
+Senado|Carlos Boné Amela|PP|Valderrobres
+Congreso|Fulgencio José Cerdán Barceló|PSOE|Villena
+Congreso|María José García-Pelayo Jurado|PP|Jerez de la Frontera
+Senado|María Aitana Hernando Ruiz|Senado de Progreso|Miranda de Ebro
+Congreso|Xavier García Albiol|PP|Badalona
+Senado|Rut Sánchez Férriz|PP|Vallanca
+Congreso|María José Catalá Verdet|PP|Valencia
+Senado|Jesús Julio Carnero García|PP|Valladolid
+Senado|José Ángel Alonso Pérez|PP|Villalón de Campos
+Senado|Juan Jesús Facundo Suárez|PSOE|Arucas
+Senado|María Elena Bondía Pinós|PP|Maella
+Congreso|Antonio Alfonso Francés Pérez|PSOE|Alcoy
+Senado|Juan Antonio Sagredo Marco|Senado de Progreso|Paterna
+Senado|Carlos García González|PP|Tiñosillos`;
+
+const DATA=RAW.split("\n").map(l=>{const [c,n,p,m]=l.split("|");return{camara:c,nombre:n,partido:p,municipio:m}});
+
+/* ===== LÓGICA ===== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const lum=h=>{const c=[1,3,5].map(i=>{const v=parseInt(h.substr(i,2),16)/255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const txt=h=>(lum(h)+.05)/.05>1.05/(lum(h)+.05)?"#000":"#fff";
+let shown=CONFIG.pageSize,filtros={};
+
+CONFIG.filters.forEach(f=>{
+  const vals=[...new Set(DATA.map(d=>d[f.key]).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),"es"));
+  const s=document.createElement("select");s.setAttribute("aria-label",f.label);
+  s.innerHTML=`<option value="">${esc(f.label)}</option>`+vals.map(v=>`<option>${esc(v)}</option>`).join("");
+  s.onchange=()=>{filtros[f.key]=s.value;shown=CONFIG.pageSize;render()};
+  $("controles").insertBefore(s,$("limpiar"));
+});
+
+/* Altura dinámica: avisa al contenedor (pym y postMessage genérico) */
+function sendH(){
+  const h=Math.ceil(document.documentElement.scrollHeight);
+  if(window.pymChild)pymChild.sendHeight();
+  if(window.parent!==window)window.parent.postMessage({tipo:"newtral-altura",altura:h},"*");
+}
+
+function render(){
+  const t=norm($("q").value).split(/\s+/).filter(Boolean);
+  const r=DATA.filter(d=>Object.entries(filtros).every(([k,v])=>!v||d[k]===v)&&t.every(w=>norm(d.nombre+" "+d.partido+" "+d.municipio+" "+d.camara).includes(w)));
+  const [n1,nN]=CONFIG.noun;
+  $("contador").textContent=`${r.length.toLocaleString("es-ES")} de ${DATA.length.toLocaleString("es-ES")} ${DATA.length===1?n1:nN}`;
+  $("lista").innerHTML=r.length?r.slice(0,shown).map(d=>{
+    const c=COL[d.partido]||"#01f3b3";
+    return `<article class="tarjeta" style="--c:${c};--t:${txt(c)}"><h2 class="nombre">${esc(d.nombre)}</h2><span class="badge">${esc(d.partido)}</span>`
+      +`<div class="meta"><span><b>Municipio:</b> ${esc(d.municipio)}</span><span><b>Cámara:</b> ${esc(d.camara)}</span></div></article>`}).join("")
+    :'<div class="vacio">No hay resultados.</div>';
+  $("mas").hidden=r.length<=shown;
+  $("mas").textContent=`Mostrar más (${Math.min(CONFIG.pageSize,r.length-shown)})`;
+  sendH();
+}
+$("q").oninput=()=>{shown=CONFIG.pageSize;render()};
+$("mas").onclick=()=>{shown+=CONFIG.pageSize;render()};
+$("limpiar").onclick=()=>{$("q").value="";filtros={};document.querySelectorAll(".controles select").forEach(s=>s.value="");shown=CONFIG.pageSize;render()};
+window.addEventListener("load",sendH);
+window.addEventListener("resize",sendH);
+if(window.ResizeObserver)new ResizeObserver(sendH).observe(document.body);
+render();
+</script>
+</body>
+</html>
